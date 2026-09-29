@@ -1,0 +1,703 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>薩克斯風跟吹</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="跟吹">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#F4F6F9">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap">
+<style>
+  :root {
+    --bg: #F4F6F9;
+    --card: #FFFFFF;
+    --ink: #17202E;
+    --muted: #5B6575;
+    --line: #D5DAE2;
+    --brass: #B7811A;
+    --brass-soft: #FCE7B2;
+    --ok: #17804A;
+    --ok-soft: #D8F1E2;
+    --done: #9AA3B0;
+    --btn: #1F3A5F;
+    --btn-ink: #FFFFFF;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Noto Sans TC", "PingFang TC", "Heiti TC", system-ui, sans-serif;
+    font-size: 20px;
+    line-height: 1.5;
+    -webkit-text-size-adjust: 100%;
+    padding: env(safe-area-inset-top, 0px) 16px env(safe-area-inset-bottom, 0px);
+  }
+  .app { max-width: 640px; margin: 0 auto; padding-block: 12px 32px; display: flex; flex-direction: column; gap: 14px; }
+  [hidden] { display: none !important; }
+
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  header h1 { font-size: 24px; margin: 0; font-weight: 900; text-wrap: balance; }
+  .key-chip { font-size: 16px; color: var(--muted); }
+  .link-btn {
+    font: inherit; font-size: 18px; font-weight: 700; color: var(--btn);
+    background: none; border: 2px solid var(--line); border-radius: 12px;
+    min-height: 48px; padding: 0 14px; white-space: nowrap;
+  }
+
+  /* 簡譜 */
+  .score {
+    background: var(--card); border-radius: 16px; padding: 14px 10px;
+    display: flex; flex-wrap: wrap; align-items: center; row-gap: 10px;
+    max-height: 34vh; overflow-y: auto; border: 1px solid var(--line);
+  }
+  .tk { position: relative; display: inline-flex; flex-direction: column; align-items: center;
+        min-width: 34px; padding: 10px 3px; font-weight: 700; font-size: 30px; line-height: 1; border-radius: 10px;
+        font-variant-numeric: tabular-nums; }
+  .tk .acc { position: absolute; left: 0; top: 6px; font-size: 15px; }
+  .tk .dots { height: 8px; display: flex; gap: 3px; justify-content: center; }
+  .tk .dots i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; display: block; }
+  .tk.done { color: var(--done); }
+  .tk.now { background: var(--brass-soft); color: var(--ink); outline: 3px solid var(--brass); }
+  .tk.hold, .tk.rest { color: var(--muted); }
+  .keymark { font-size: 15px; font-weight: 700; color: var(--brass); border: 2px solid var(--brass); border-radius: 8px; padding: 2px 6px; margin: 0 4px; }
+  .bar { width: 2px; align-self: stretch; background: var(--line); margin: 4px 6px; }
+
+  /* 目標音 */
+  .target {
+    background: var(--card); border-radius: 20px; border: 1px solid var(--line);
+    padding: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: center;
+  }
+  .target .label { font-size: 18px; color: var(--muted); font-weight: 700; }
+  .big-note { display: flex; flex-direction: column; align-items: center; }
+  .big-note .num { position: relative; font-size: 96px; font-weight: 900; line-height: 1; }
+  .big-note .num .acc { position: absolute; left: -30px; top: 8px; font-size: 40px; }
+  .big-note .dots { height: 16px; display: flex; gap: 6px; justify-content: center; align-items: center; }
+  .big-note .dots i { width: 12px; height: 12px; border-radius: 50%; background: var(--ink); display: block; }
+  .big-note .sol { font-size: 30px; font-weight: 700; color: var(--brass); }
+  .heard { text-align: center; border-radius: 16px; padding: 10px 6px; background: var(--bg); min-height: 160px;
+           display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+  .heard .val { font-size: 40px; font-weight: 900; line-height: 1.1; }
+  .heard .hint { font-size: 18px; font-weight: 700; }
+  .heard.good { background: var(--ok-soft); }
+  .heard.good .hint { color: var(--ok); }
+  .heard.off .hint { color: var(--muted); }
+
+  .message { text-align: center; font-size: 22px; font-weight: 700; min-height: 33px; }
+
+  /* 按鈕 */
+  .primary {
+    font: inherit; font-size: 26px; font-weight: 900; width: 100%; min-height: 76px;
+    border: 0; border-radius: 18px; background: var(--btn); color: var(--btn-ink);
+  }
+  .primary.stop { background: #6B2E2E; }
+  .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .secondary {
+    font: inherit; font-size: 20px; font-weight: 700; min-height: 64px; border-radius: 14px;
+    background: var(--card); color: var(--btn); border: 2px solid var(--line);
+  }
+  button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-visible { outline: 3px solid var(--brass); outline-offset: 2px; }
+  button:active { transform: scale(0.98); }
+
+  /* 設定 */
+  .panel { background: var(--card); border-radius: 16px; border: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .panel h2 { font-size: 22px; margin: 0; }
+  .panel p { margin: 0; font-size: 17px; color: var(--muted); }
+  .panel label { font-size: 18px; font-weight: 700; }
+  select, input[type=text], textarea {
+    font: inherit; font-size: 18px; width: 100%; border: 2px solid var(--line); border-radius: 12px; padding: 10px; background: #fff; color: var(--ink);
+  }
+  textarea { min-height: 150px; font-family: ui-monospace, Menlo, monospace; }
+  input[type=range] { width: 100%; }
+  .btns { display: flex; flex-wrap: wrap; gap: 10px; }
+  .btns .secondary { flex: 1 1 140px; }
+  .fmt { font-size: 16px; color: var(--muted); background: var(--bg); border-radius: 10px; padding: 10px 12px; }
+  .fmt code { font-family: ui-monospace, Menlo, monospace; color: var(--ink); }
+  .level { height: 14px; background: var(--bg); border-radius: 7px; overflow: hidden; border: 1px solid var(--line); }
+  .level > div { height: 100%; width: 0; background: var(--ok); }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- 練習畫面 -->
+  <section id="practice" class="app" style="padding:0">
+    <header>
+      <div>
+        <h1 id="songTitle">歌名</h1>
+        <div class="key-chip" id="keyChip">1 = C</div>
+      </div>
+      <button class="link-btn" id="openSettings" type="button">換歌・設定</button>
+    </header>
+
+    <div class="score" id="score" aria-label="簡譜"></div>
+
+    <div class="target">
+      <div class="big-note">
+        <div class="label">下一個音</div>
+        <div class="dots" id="tDotsUp"></div>
+        <div class="num" id="tNum">1</div>
+        <div class="dots" id="tDotsDown"></div>
+        <div class="sol" id="tSol">Do</div>
+      </div>
+      <div class="heard off" id="heard">
+        <div class="label">你吹的</div>
+        <div class="val" id="hVal">—</div>
+        <div class="hint" id="hHint">還沒開始</div>
+      </div>
+    </div>
+
+    <div class="message" id="message" aria-live="polite"></div>
+
+    <button class="primary" id="startBtn" type="button">開始練習</button>
+    <div class="row">
+      <button class="secondary" id="listenBtn" type="button">聽一下</button>
+      <button class="secondary" id="backBtn" type="button">上一個</button>
+      <button class="secondary" id="restartBtn" type="button">從頭</button>
+    </div>
+  </section>
+
+  <!-- 設定畫面（給家人） -->
+  <section id="settings" class="app" style="padding:0" hidden>
+    <header>
+      <h1>換歌・設定</h1>
+      <button class="link-btn" id="closeSettings" type="button">回練習</button>
+    </header>
+
+    <div class="panel">
+      <h2>選歌</h2>
+      <select id="songSelect" aria-label="歌曲"></select>
+      <div class="btns">
+        <button class="secondary" id="editSongBtn" type="button">修改這首</button>
+        <button class="secondary" id="newSongBtn" type="button">新增歌曲</button>
+      </div>
+    </div>
+
+    <div class="panel" id="editor" hidden>
+      <h2 id="editorTitle">新增歌曲</h2>
+      <label for="edFile">從樂譜檔匯入（MusicXML）</label>
+      <input type="file" id="edFile" accept=".musicxml,.mxl,.xml,application/vnd.recordare.musicxml+xml,application/vnd.recordare.musicxml">
+      <p>支援 .musicxml、.mxl。PDF 譜要先用 MuseScore Studio 或 Audiveris 轉成 MusicXML。匯入後請對一下簡譜再儲存。</p>
+      <label for="edTitle">歌名</label>
+      <input type="text" id="edTitle" placeholder="例如：Quando Quando Quando">
+      <label for="edText">簡譜</label>
+      <textarea id="edText" placeholder="5 5 3 | 2 1 - |"></textarea>
+      <div class="fmt">
+        音符之間用空白隔開。<br>
+        <code>1</code>～<code>7</code> 音符　<code>|</code> 小節線　<code>-</code> 延長　<code>0</code> 休止<br>
+        高音加 <code>'</code>（例 <code>1'</code>），低音加 <code>,</code>（例 <code>5,</code>）<br>
+        升降記號寫在前面：<code>#4</code>、<code>b7</code><br>
+        中途轉調：<code>[+1]</code> 表示從這裡起 1 升高半音，<code>[-2]</code> 降兩個半音
+      </div>
+      <div class="btns">
+        <button class="secondary" id="saveSongBtn" type="button">儲存</button>
+        <button class="secondary" id="deleteSongBtn" type="button">刪除這首</button>
+        <button class="secondary" id="cancelEditBtn" type="button">取消</button>
+      </div>
+      <p id="edMsg"></p>
+    </div>
+
+    <div class="panel">
+      <h2>定調（先吹 Do）</h2>
+      <p>電子薩克斯風設在哪個調都沒關係。按下按鈕後吹一個穩穩的長音 Do，之後就以這個音當作 1。</p>
+      <p>目前：<strong id="keyNow">1 = C</strong></p>
+      <button class="secondary" id="calibBtn" type="button">重新定 Do</button>
+    </div>
+
+    <div class="panel">
+      <h2>麥克風靈敏度</h2>
+      <p>吹的時候綠條會動。如果沒吹也一直有反應，就往左調；吹了卻沒反應，就往右調。</p>
+      <input type="range" id="sens" min="1" max="10" step="1" aria-label="靈敏度">
+      <div class="level"><div id="levelBar"></div></div>
+    </div>
+
+    <div class="panel">
+      <h2>放到主畫面</h2>
+      <p>在 Safari 按下方的「分享」按鈕，選「加入主畫面」。之後點圖示就能直接練習。</p>
+    </div>
+  </section>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+// ---------- MusicXML → 簡譜 ----------
+window.MusicXMLToJianpu = (() => {
+  const LETTERS = 'CDEFGAB';
+  const LETTER_SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  const MAJOR = [0, 2, 4, 5, 7, 9, 11];
+  // 調號（升降記號數）→ 大調主音
+  const TONIC = { '-7': 'Cb', '-6': 'Gb', '-5': 'Db', '-4': 'Ab', '-3': 'Eb', '-2': 'Bb', '-1': 'F', '0': 'C',
+                  '1': 'G', '2': 'D', '3': 'A', '4': 'E', '5': 'B', '6': 'F#', '7': 'C#' };
+
+  async function readFile(file) {
+    const buf = await file.arrayBuffer();
+    const head = new Uint8Array(buf.slice(0, 2));
+    if (head[0] === 0x50 && head[1] === 0x4b) {           // "PK" = 壓縮的 .mxl
+      if (!window.JSZip) throw new Error('需要網路才能讀 .mxl 檔，請連上網路再試。');
+      const zip = await JSZip.loadAsync(buf);
+      let path = null;
+      const container = zip.file('META-INF/container.xml');
+      if (container) {
+        const m = (await container.async('string')).match(/full-path="([^"]+)"/);
+        if (m) path = m[1];
+      }
+      if (!path) path = Object.keys(zip.files).find(p => !p.startsWith('META-INF') && /\.(xml|musicxml)$/i.test(p));
+      if (!path || !zip.file(path)) throw new Error('壓縮檔裡找不到樂譜。');
+      return zip.file(path).async('string');
+    }
+    return new TextDecoder().decode(buf);
+  }
+
+  const txt = (el, sel) => { const n = el.querySelector(sel); return n ? n.textContent.trim() : null; };
+
+  function convert(xmlText, fallbackTitle) {
+    const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+    if (doc.querySelector('parsererror')) throw new Error('這個檔案不是有效的 MusicXML。');
+    if (doc.documentElement.nodeName === 'score-timewise') throw new Error('不支援 timewise 格式，請改匯出一般的 MusicXML。');
+    const parts = [...doc.querySelectorAll('part')];
+    const part = parts.find(p => [...p.querySelectorAll('note')].some(n => !n.querySelector('rest')));
+    if (!part) throw new Error('樂譜裡沒有音符。');
+
+    const title = txt(doc, 'work > work-title') || txt(doc, 'movement-title') || fallbackTitle || '匯入的歌';
+    const warnings = [];
+    let fifths = 0;
+    const measures = [];                   // 每小節：音符陣列 {letter, alter, octave, fifths}
+    let prevTieOpen = false;
+
+    for (const m of part.querySelectorAll(':scope > measure')) {
+      const f = txt(m, 'attributes key fifths');
+      if (f !== null) fifths = parseInt(f, 10) || 0;
+      if (m.querySelector('barline repeat, barline ending')) warnings.push('反覆記號沒有展開，要反覆的段落請自己複製貼上');
+      const notes = [];
+      for (const n of m.querySelectorAll(':scope > note')) {
+        if (n.querySelector('grace') || n.querySelector('cue')) continue;
+        const voice = txt(n, 'voice');
+        if (voice && voice !== '1') continue;
+        if (n.querySelector('chord')) continue;          // 和弦只取第一個音
+        if (n.querySelector('rest')) { prevTieOpen = false; continue; }
+        const ties = [...n.querySelectorAll('tie')].map(t => t.getAttribute('type'));
+        const tieStop = ties.includes('stop'), tieStart = ties.includes('start');
+        if (tieStop && prevTieOpen) { prevTieOpen = tieStart; continue; }   // 連結線：同一個音只算一次
+        prevTieOpen = tieStart;
+        const letter = txt(n, 'pitch step');
+        if (!letter) continue;
+        notes.push({ letter, alter: parseFloat(txt(n, 'pitch alter') || '0'), octave: parseInt(txt(n, 'pitch octave'), 10), fifths });
+      }
+      measures.push(notes);
+    }
+
+    const all = measures.flat();
+    if (!all.length) throw new Error('樂譜裡沒有音符。');
+
+    // 把每個音換成：級數、升降、相對主音的八度
+    const conv = all.map(nt => {
+      const tonic = TONIC[String(Math.max(-7, Math.min(7, nt.fifths)))];
+      const tl = LETTERS.indexOf(tonic[0]);
+      const tSemi = LETTER_SEMI[tonic[0]] + (tonic[1] === '#' ? 1 : tonic[1] === 'b' ? -1 : 0);
+      const li = LETTERS.indexOf(nt.letter);
+      const deg = ((li - tl) % 7 + 7) % 7;               // 0..6
+      const semi = LETTER_SEMI[nt.letter] + Math.round(nt.alter);
+      let acc = ((semi - tSemi - MAJOR[deg]) % 12 + 12) % 12;
+      if (acc > 6) acc -= 12;
+      const diat = nt.octave * 7 + li;
+      const rawOct = Math.floor((diat - tl) / 7);        // 以主音起算的八度編號
+      return { deg: deg + 1, acc, rawOct, tonic, tSemi };
+    });
+    // 轉調：記下每個音的 1 相對於第一個調高或低幾個半音（取最近的方向）
+    const firstT = conv[0].tSemi;
+    conv.forEach(c => { c.shift = ((c.tSemi - firstT) % 12 + 18) % 12 - 6; });
+    let curShift = 0;
+    const sorted = conv.map(c => c.rawOct).sort((a, b) => a - b);
+    const base = sorted[Math.floor(sorted.length / 2)];  // 最常出現的音域當作中音區
+
+    let i = 0, lines = [], line = [], bars = 0;
+    for (const notes of measures) {
+      if (!notes.length) continue;                       // 空小節（全休止）跳過
+      const toks = notes.map(() => {
+        const c = conv[i++];
+        const oct = c.rawOct - base;
+        const accStr = c.acc === 1 ? '#' : c.acc === -1 ? 'b' : '';
+        if (Math.abs(c.acc) > 1) warnings.push('有重升或重降記號，已簡化');
+        let mark = '';
+        if (c.shift !== curShift) { curShift = c.shift; mark = '[' + (c.shift > 0 ? '+' : '') + c.shift + '] '; }
+        return mark + accStr + c.deg + (oct > 0 ? "'".repeat(oct) : ','.repeat(-oct));
+      });
+      line.push(toks.join(' ') + ' |');
+      if (++bars % 4 === 0) { lines.push(line.join(' ')); line = []; }
+    }
+    if (line.length) lines.push(line.join(' '));
+
+    const keys = [...new Set(conv.map(c => c.tonic))];
+    const keyInfo = '1 = ' + keys.map(k => k.replace('b', '♭')).join(' → ');
+    return { title, text: lines.join('\n'), keyInfo, noteCount: all.length, warnings: [...new Set(warnings)] };
+  }
+
+  return { readFile, convert };
+})();
+</script>
+<script>
+(() => {
+  // ---------- 資料 ----------
+  const DEMO = [
+    { id: 'twinkle', title: '小星星', text: '1 1 5 5 | 6 6 5 - | 4 4 3 3 | 2 2 1 - |\n5 5 4 4 | 3 3 2 - | 5 5 4 4 | 3 3 2 - |\n1 1 5 5 | 6 6 5 - | 4 4 3 3 | 2 2 1 - |' },
+    { id: 'joy', title: '歡樂頌', text: '3 3 4 5 | 5 4 3 2 | 1 1 2 3 | 3 - 2 2 |\n3 3 4 5 | 5 4 3 2 | 1 1 2 3 | 2 - 1 1 |' },
+  ];
+  const SEMI = { 1: 0, 2: 2, 3: 4, 4: 5, 5: 7, 6: 9, 7: 11 };
+  const SOL = ['Do', 'Re', 'Mi', 'Fa', 'Sol', 'La', 'Si'];
+  const PC_JIANPU = ['1', '#1', '2', '#2', '3', '4', '#4', '5', '#5', '6', '#6', '7'];
+  const PC_SOL = ['Do', '升Do', 'Re', '升Re', 'Mi', 'Fa', '升Fa', 'Sol', '升Sol', 'La', '升La', 'Si'];
+  const KEY_NAME = ['C', 'C#', 'D', 'E♭', 'E', 'F', 'F#', 'G', 'A♭', 'A', 'B♭', 'B'];
+
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem('sax.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem('sax.' + k, JSON.stringify(v)); } catch {} },
+  };
+
+  let songs = store.get('songs', null) || DEMO.slice();
+  let songId = store.get('songId', songs[0].id);
+  let doMidi = store.get('doMidi', null);          // null = 還沒定調
+  let sens = store.get('sens', 5);
+
+  // ---------- 解析簡譜 ----------
+  function parse(text) {
+    const out = [];
+    let shift = 0;                                   // 轉調：1 相對開頭升降幾個半音
+    for (const raw of text.split(/\s+/).filter(Boolean)) {
+      if (raw === '|' || raw === '||') { out.push({ type: 'bar' }); continue; }
+      const k = raw.match(/^\[([+-]?\d+)\]$/);
+      if (k) { shift = +k[1]; out.push({ type: 'key', shift }); continue; }
+      if (/^-+$/.test(raw)) { for (const _ of raw) out.push({ type: 'hold' }); continue; }
+      if (raw === '0') { out.push({ type: 'rest' }); continue; }
+      const m = raw.match(/^([#b]?)([1-7])([',]*)$/);
+      if (!m) return { error: '看不懂這個：「' + raw + '」' };
+      const oct = (m[3].match(/'/g) || []).length - (m[3].match(/,/g) || []).length;
+      out.push({ type: 'note', deg: +m[2], acc: m[1] === '#' ? 1 : m[1] === 'b' ? -1 : 0, oct, shift });
+    }
+    if (!out.some(t => t.type === 'note')) return { error: '裡面沒有音符' };
+    return { tokens: out };
+  }
+
+  const semis = t => SEMI[t.deg] + t.acc + (t.shift || 0);
+  const pcOf = t => ((semis(t) % 12) + 12) % 12;
+
+  // ---------- 畫面 ----------
+  const $ = id => document.getElementById(id);
+  let tokens = [], noteIdx = [], pos = 0, tokenEls = [];
+
+  function dots(n) { return '<i></i>'.repeat(Math.max(0, n)); }
+
+  function loadSong() {
+    let s = songs.find(x => x.id === songId);
+    if (!s) { s = songs[0]; songId = s.id; }
+    const p = parse(s.text);
+    tokens = p.tokens || parse(DEMO[0].text).tokens;
+    noteIdx = tokens.map((t, i) => t.type === 'note' ? i : -1).filter(i => i >= 0);
+    pos = 0;
+    $('songTitle').textContent = s.title;
+    const sc = $('score');
+    sc.innerHTML = '';
+    tokenEls = tokens.map(t => {
+      if (t.type === 'bar') { const b = document.createElement('span'); b.className = 'bar'; sc.appendChild(b); return b; }
+      if (t.type === 'key') {
+        const k = document.createElement('span'); k.className = 'keymark';
+        k.textContent = '轉調 ' + (t.shift > 0 ? '升' : '降') + Math.abs(t.shift) + '半音';
+        sc.appendChild(k); return k;
+      }
+      const el = document.createElement('span');
+      el.className = 'tk ' + t.type;
+      if (t.type === 'note') {
+        el.innerHTML = (t.acc ? '<span class="acc">' + (t.acc > 0 ? '#' : 'b') + '</span>' : '') +
+          '<span class="dots">' + dots(t.oct) + '</span>' + t.deg + '<span class="dots">' + dots(-t.oct) + '</span>';
+      } else {
+        el.innerHTML = '<span class="dots"></span>' + (t.type === 'hold' ? '–' : '0') + '<span class="dots"></span>';
+      }
+      sc.appendChild(el);
+      return el;
+    });
+    render();
+  }
+
+  function render() {
+    tokenEls.forEach((el, i) => {
+      if (tokens[i].type !== 'note') return;
+      const k = noteIdx.indexOf(i);
+      el.classList.toggle('done', k < pos);
+      el.classList.toggle('now', k === pos);
+    });
+    const done = pos >= noteIdx.length;
+    const t = done ? null : tokens[noteIdx[pos]];
+    $('tNum').innerHTML = t ? (t.acc ? '<span class="acc">' + (t.acc > 0 ? '#' : 'b') + '</span>' : '') + t.deg : '✓';
+    $('tDotsUp').innerHTML = t ? dots(t.oct) : '';
+    $('tDotsDown').innerHTML = t ? dots(-t.oct) : '';
+    $('tSol').textContent = t ? (t.acc ? (t.acc > 0 ? '升' : '降') : '') + SOL[t.deg - 1] : '完成';
+    const key = doMidi == null ? '還沒定調' : '1 = ' + KEY_NAME[((doMidi % 12) + 12) % 12];
+    $('keyChip').textContent = key;
+    $('keyNow').textContent = key;
+    const cur = tokenEls[noteIdx[Math.min(pos, noteIdx.length - 1)]];
+    if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
+  function say(msg) { $('message').textContent = msg; }
+
+  // ---------- 音高偵測（YIN） ----------
+  let ctx = null, analyser = null, stream = null, buf = null, raf = 0;
+  let mode = 'idle';                 // idle | listen | calib
+  let lastR = null, stableCount = 0, armed = true, stableRms = 0, muteUntil = 0;
+
+  function rmsThreshold() { return 0.05 * Math.pow(0.6, sens - 1); } // sens 1→0.05, 10→約0.0005
+
+  function detect(x, sr) {
+    const n = x.length;
+    let rms = 0;
+    for (let i = 0; i < n; i++) rms += x[i] * x[i];
+    rms = Math.sqrt(rms / n);
+    if (rms < rmsThreshold()) return { f: -1, rms };
+    const minLag = Math.floor(sr / 1400), maxLag = Math.min(Math.floor(sr / 70), Math.floor(n / 2));
+    const W = n - maxLag;
+    const d = new Float32Array(maxLag + 1);
+    for (let tau = 1; tau <= maxLag; tau++) {
+      let s = 0;
+      for (let i = 0; i < W; i++) { const v = x[i] - x[i + tau]; s += v * v; }
+      d[tau] = s;
+    }
+    let run = 0, best = -1;
+    const cm = new Float32Array(maxLag + 1); cm[0] = 1;
+    for (let tau = 1; tau <= maxLag; tau++) { run += d[tau]; cm[tau] = run ? d[tau] * tau / run : 1; }
+    for (let tau = minLag; tau <= maxLag; tau++) {
+      if (cm[tau] < 0.15) { while (tau + 1 <= maxLag && cm[tau + 1] < cm[tau]) tau++; best = tau; break; }
+    }
+    if (best < 0) return { f: -1, rms };
+    const a = cm[best - 1] ?? cm[best], b = cm[best], c = cm[best + 1] ?? cm[best];
+    const den = a - 2 * b + c;
+    const shift = den ? 0.5 * (a - c) / den : 0;
+    return { f: sr / (best + shift), rms };
+  }
+
+  function tick() {
+    analyser.getFloatTimeDomainData(buf);
+    let { f, rms } = detect(buf, ctx.sampleRate);
+    $('levelBar').style.width = Math.min(100, Math.sqrt(rms / 0.2) * 100) + '%';
+    if (performance.now() < muteUntil) f = -1;
+    const midi = f > 0 ? 69 + 12 * Math.log2(f / 440) : null;
+    const r = midi == null ? null : Math.round(midi);
+
+    if (r !== null && r === lastR) stableCount++;
+    else { stableCount = r === null ? 0 : 1; lastR = r; }
+    const stable = stableCount >= 3 ? r : null;
+
+    // 重新「上膛」：斷音（沒聲音或音量明顯掉下來）後才能再算下一個同音
+    if (r === null || (stableRms && rms < stableRms * 0.35)) armed = true;
+    if (stable !== null) stableRms = stableRms ? stableRms * 0.8 + rms * 0.2 : rms;
+    else if (r === null) stableRms = 0;
+
+    showHeard(stable);
+
+    if (mode === 'calib' && stable !== null && stableCount >= 20) {
+      doMidi = stable; store.set('doMidi', doMidi);
+      mode = 'listen'; armed = false;
+      say('好，這個音就是 Do。開始吹譜吧！');
+      render();
+    } else if (mode === 'listen' && stable !== null && pos < noteIdx.length) {
+      const want = pcOf(tokens[noteIdx[pos]]);
+      const got = (((stable - doMidi) % 12) + 12) % 12;
+      if (got === want && armed) {
+        armed = false;
+        pos++;
+        render();
+        if (pos >= noteIdx.length) say('整首吹完了！按「從頭」再來一次。');
+        else say('');
+      }
+    }
+    raf = requestAnimationFrame(tick);
+  }
+
+  function showHeard(stable) {
+    const h = $('heard');
+    if (mode === 'calib') {
+      h.className = 'heard ' + (stable !== null ? 'good' : 'off');
+      $('hVal').textContent = stable !== null ? KEY_NAME[stable % 12] : '—';
+      $('hHint').textContent = stable !== null ? '保持住…' : '請吹 Do';
+      return;
+    }
+    if (stable === null || doMidi == null) {
+      h.className = 'heard off'; $('hVal').textContent = '—'; $('hHint').textContent = mode === 'listen' ? '請吹' : '還沒開始';
+      return;
+    }
+    const got = (((stable - doMidi) % 12) + 12) % 12;
+    const cur = pos < noteIdx.length ? tokens[noteIdx[pos]] : null;
+    const want = cur ? pcOf(cur) : -1;
+    const ref = cur || tokens[noteIdx[noteIdx.length - 1]];              // 吹完後沿用最後一段的調
+    const rel = (((got - (ref.shift || 0)) % 12) + 12) % 12;             // 以目前的 1 為準顯示
+    $('hVal').textContent = PC_JIANPU[rel] + ' ' + PC_SOL[rel];
+    const ok = got === want;
+    h.className = 'heard ' + (ok ? 'good' : 'off');
+    $('hHint').textContent = ok ? '對了' : '再找找看';
+  }
+
+  // ---------- 開始／停止 ----------
+  let wakeLock = null;
+  async function keepAwake() {
+    try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch {}
+  }
+
+  async function ensureAudio() {
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === 'suspended') await ctx.resume();
+    return ctx;
+  }
+
+  async function start(asCalib) {
+    try {
+      await ensureAudio();
+      if (!stream) {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+        const src = ctx.createMediaStreamSource(stream);
+        analyser = ctx.createAnalyser();
+        analyser.fftSize = 2048;
+        buf = new Float32Array(analyser.fftSize);
+        src.connect(analyser);
+      }
+    } catch (e) {
+      say('打不開麥克風。請到「設定 → Safari → 麥克風」允許，再試一次。');
+      return;
+    }
+    keepAwake();
+    mode = (asCalib || doMidi == null) ? 'calib' : 'listen';
+    armed = true;
+    say(mode === 'calib' ? '請吹一個穩穩的長音 Do' : '');
+    $('startBtn').textContent = '暫停';
+    $('startBtn').classList.add('stop');
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(tick);
+  }
+
+  function stop() {
+    mode = 'idle';
+    cancelAnimationFrame(raf);
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+    $('startBtn').textContent = '開始練習';
+    $('startBtn').classList.remove('stop');
+    showHeard(null);
+  }
+
+  // ---------- 聽一下 ----------
+  async function playRef() {
+    if (pos >= noteIdx.length) return;
+    await ensureAudio();
+    const t = tokens[noteIdx[pos]];
+    const base = doMidi == null ? 60 : doMidi;
+    const midi = base + semis(t) + 12 * t.oct;
+    const f = 440 * Math.pow(2, (midi - 69) / 12);
+    const now = ctx.currentTime, dur = 1.0;
+    const osc = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+    osc.type = 'sawtooth'; osc.frequency.value = f;
+    lp.type = 'lowpass'; lp.frequency.value = f * 4;
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(0.35, now + 0.05);
+    g.gain.setValueAtTime(0.35, now + dur - 0.15);
+    g.gain.linearRampToValueAtTime(0, now + dur);
+    osc.connect(lp).connect(g).connect(ctx.destination);
+    osc.start(now); osc.stop(now + dur + 0.05);
+    muteUntil = performance.now() + dur * 1000 + 250;   // 自己播的聲音不要被當成吹的
+  }
+
+  // ---------- 事件 ----------
+  $('startBtn').onclick = () => mode === 'idle' ? start(false) : stop();
+  $('listenBtn').onclick = playRef;
+  $('backBtn').onclick = () => { if (pos > 0) { pos--; armed = true; render(); say(''); } };
+  $('restartBtn').onclick = () => { pos = 0; armed = true; render(); say(''); };
+
+  function showSettings(on) {
+    $('practice').hidden = on; $('settings').hidden = !on;
+    if (on) { fillSongSelect(); $('editor').hidden = true; window.scrollTo(0, 0); }
+    else { loadSong(); }
+  }
+  $('openSettings').onclick = () => showSettings(true);
+  $('closeSettings').onclick = () => showSettings(false);
+
+  function fillSongSelect() {
+    const sel = $('songSelect');
+    sel.innerHTML = songs.map(s => '<option value="' + s.id + '">' + s.title.replace(/</g, '&lt;') + '</option>').join('');
+    sel.value = songId;
+  }
+  $('songSelect').onchange = e => { songId = e.target.value; store.set('songId', songId); };
+
+  let editingId = null;
+  function openEditor(s) {
+    editingId = s ? s.id : null;
+    $('editorTitle').textContent = s ? '修改歌曲' : '新增歌曲';
+    $('edTitle').value = s ? s.title : '';
+    $('edText').value = s ? s.text : '';
+    $('deleteSongBtn').hidden = !s;
+    $('edMsg').textContent = '';
+    $('editor').hidden = false;
+    $('edTitle').focus();
+  }
+  $('edFile').onchange = async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    $('edMsg').textContent = '讀取中…';
+    try {
+      const xml = await MusicXMLToJianpu.readFile(file);
+      const r = MusicXMLToJianpu.convert(xml, file.name.replace(/\.(musicxml|mxl|xml)$/i, ''));
+      if (!$('edTitle').value.trim()) $('edTitle').value = r.title;
+      $('edText').value = r.text;
+      $('edMsg').textContent = '已轉出 ' + r.noteCount + ' 個音（譜上的 ' + r.keyInfo + '）。' +
+        (r.warnings.length ? '注意：' + r.warnings.join('；') + '。' : '') + '請對一下再按「儲存」。';
+    } catch (err) {
+      $('edMsg').textContent = '匯入失敗：' + err.message;
+    }
+    e.target.value = '';
+  };
+  $('newSongBtn').onclick = () => openEditor(null);
+  $('editSongBtn').onclick = () => openEditor(songs.find(s => s.id === songId));
+  $('cancelEditBtn').onclick = () => { $('editor').hidden = true; };
+  $('saveSongBtn').onclick = () => {
+    const title = $('edTitle').value.trim() || '未命名';
+    const text = $('edText').value.trim();
+    const p = parse(text);
+    if (p.error) { $('edMsg').textContent = p.error; return; }
+    if (editingId) Object.assign(songs.find(s => s.id === editingId), { title, text });
+    else { editingId = 's' + Date.now(); songs.push({ id: editingId, title, text }); }
+    songId = editingId;
+    store.set('songs', songs); store.set('songId', songId);
+    fillSongSelect();
+    $('editor').hidden = true;
+  };
+  $('deleteSongBtn').onclick = () => {
+    if (songs.length <= 1) { $('edMsg').textContent = '至少要留一首歌。'; return; }
+    if ($('deleteSongBtn').dataset.confirm !== '1') {
+      $('deleteSongBtn').dataset.confirm = '1';
+      $('deleteSongBtn').textContent = '確定刪除？再按一次';
+      return;
+    }
+    songs = songs.filter(s => s.id !== editingId);
+    songId = songs[0].id;
+    store.set('songs', songs); store.set('songId', songId);
+    $('deleteSongBtn').dataset.confirm = '';
+    $('deleteSongBtn').textContent = '刪除這首';
+    fillSongSelect();
+    $('editor').hidden = true;
+  };
+
+  $('calibBtn').onclick = () => { showSettings(false); start(true); };
+  $('sens').value = sens;
+  $('sens').oninput = e => { sens = +e.target.value; store.set('sens', sens); };
+
+  document.addEventListener('visibilitychange', () => { if (document.hidden && mode !== 'idle') stop(); });
+
+  loadSong();
+})();
+</script>
+</body>
+</html>
