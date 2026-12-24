@@ -98,7 +98,7 @@ const TESTS = {
     equal(await title(page), '阿公的歌', '歌名');
     equal(await page.textContent('#keyChip'), '1 = D', '定調');
     await page.click('#startBtn');
-    await page.waitForFunction(() => /整首吹完了/.test(document.querySelector('#message').textContent), null, { timeout: 40000 })
+    await page.waitForFunction(() => document.querySelector('#message').textContent === '吹完了！按「從頭」再來一次', null, { timeout: 40000 })
       .catch(async () => { throw new Error('沒吹完，停在第 ' + await page.locator('.tk.done').count() + ' 個音'); });
     equal(await page.locator('.tk.done').count(), NOTES.length, '吹完的音數');
     await checkSaved(page);
