@@ -75,11 +75,27 @@ export function phrase(notes, opt = {}) {
   return x;
 }
 
-// 房間回音，殘響約 0.4 秒，比直接聲小約 10 dB
-export function room(x, sr = 48000) {
+// 像真的樂器那樣收音：每個音停下後照指數衰減，和下一個音疊在一起。tau：音量降到 37% 要幾秒
+export function ringing(notes, { tau = 0.05, tail = 1, lead = 0.1, sr = 48000, timbre } = {}) {
+  let t = lead;
+  const spans = notes.map(n => { const s = { m: n.m, on: t, off: t + n.dur }; t = s.off + (n.gap || 0); return s; });
+  const len = t + tail, out = new Float32Array(Math.round(len * sr));
+  for (const { m, on, off } of spans) {
+    const x = tone({ pitch: [[0, m]], amp: [[0, 1]], len, sr, timbre });
+    for (let i = Math.round(on * sr); i < out.length; i++) {
+      const s = i / sr;
+      out[i] += x[i] * Math.min(1, (s - on) / 0.02) * (s > off ? Math.exp(-(s - off) / tau) : 1);
+    }
+  }
+  out.onsets = spans.map(s => s.on);
+  return out;
+}
+
+// 房間回音，比直接聲小約 10 dB。decay：殘響幾秒
+export function room(x, sr = 48000, decay = 0.4) {
   const out = Float32Array.from(x);
   for (const d of [0.0297, 0.0371, 0.0411, 0.0437]) {
-    const n = Math.round(d * sr), g = 10 ** (-3 * d / 0.4), y = new Float32Array(x.length);
+    const n = Math.round(d * sr), g = 10 ** (-3 * d / decay), y = new Float32Array(x.length);
     for (let i = n; i < x.length; i++) { y[i] = x[i - n] + g * y[i - n]; out[i] += 0.13 * y[i]; }
   }
   out.onsets = x.onsets;
