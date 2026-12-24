@@ -5,18 +5,19 @@ const { execFile } = require('child_process');
 
 const src = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const MUTANTS = [
-  ['打開時不讀進度', 'pos = savedPos(loadedId);', ''],
+  ['打開時不讀進度', '    restoreProgress();\n', ''],
   ['進度沒存進手機', "store.set('progress', progress);", ';'],
-  ['不核對譜有沒有改過', ' && e.played === playedNotes(e.pos)', ''],
+  ['不核對譜有沒有改過', ' || e.played !== playedNotes(e.pos)', ''],
   ['核對時漏看轉調', "(t.shift ? 's' + t.shift : '')", "''"],
   ['核對時漏看高低八度', "(t.oct ? 'o' + t.oct : '')", "''"],
   ['沒檢查進度超出歌的長度', 'n > 0 && n < noteIdx.length;', 'n > 0;'],
   ['設定頁吹到的音也算', "if ($('practice').hidden) return;", ''],
-  ['所有歌共用一個進度', 'progress[loadedId] = { pos, played: playedNotes(pos) };', 'for (const x of songs) progress[x.id] = { pos, played: playedNotes(pos) };'],
+  ['所有歌共用一個進度', 'progress[loadedId] = {', 'for (const x of songs) progress[x.id] = {'],
   ['刪掉的歌留下進度', 'if (!songs.some(x => x.id === id)) delete progress[id];', ';'],
   ['從頭或吹完後舊進度還在', 'else delete progress[loadedId];', ''],
   ['存進度時洗掉已存的歌', "store.set('progress', progress);", "store.set('songs', progress);"],
-  ['壞掉的進度資料沒擋', 'return isObj(e) && midSong', 'return midSong'],
+  ['壞掉的進度資料沒擋', '!isObj(e) || !midSong', '!midSong'],
+  ['忘了跳過幾個音', 'skipped: [...skipped]', 'skipped: []'],
   ['按鈕不寫「繼續練習」', "midSong(pos) ? '繼續練習' : '開始練習'", "'開始練習'"],
   ['回來時沒有說明', "'按「繼續練習」接著吹'", "''"],
   ['鎖屏後沒有說明', "if (pos < noteIdx.length) say('暫停了", "if (false) say('暫停了"],

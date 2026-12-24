@@ -11,14 +11,13 @@ const B = { id: 'sB', title: '乙歌', text: '1 2 3 4 | 3 2 1 2 |' };   // 前�
 // 改版前就在用的人手機裡的資料：沒有 sax.progress
 const OLD = { songs: [A, B], songId: 'sA', doMidi: DO, sens: 7 };
 
-let browser, base, failed = 0, passed = 0, skipped = 0;
+let browser, base, failed = 0, passed = 0;
 const eq = (a, b, what) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${what}：應該是 ${JSON.stringify(b)}，實際 ${JSON.stringify(a)}`); };
 
 async function test(name, fn) {
   const ctxs = [];
   try {
-    if (await fn(ctxs) === 'skip') { skipped++; console.log('沒測  ' + name); }
-    else { passed++; console.log('通過  ' + name); }
+    await fn(ctxs); passed++; console.log('通過  ' + name);
   } catch (e) { failed++; console.log('失敗  ' + name + '\n      ' + e.message.split('\n')[0]); }
   for (const c of ctxs) await c.close();
 }
@@ -202,22 +201,23 @@ const lock = (p, hidden) => p.evaluate(h => {
   });
 
   await test('進度資料壞掉：照樣打開，從第一個音開始', async c => {
-    for (const bad of ['x', 5, [], { sA: null }, { sA: { pos: 99, played: '' } }, { sA: { pos: 1.5, played: '1' } }, { sA: { pos: 2 } }]) {
+    for (const bad of ['x', 5, [], { sA: null }, { sA: { pos: 99, played: '' } }, { sA: { pos: 1.5, played: '1' } }, { sA: { pos: 2 } }, { sA: { pos: 0, played: '', skipped: 5 } }]) {
       const p = await open(c, { ...OLD, progress: bad });
       eq(await pos(p), at(0), JSON.stringify(bad)); eq(await get(p, 'songs'), OLD.songs, '歌');
     }
   });
 
-  await test('跳過音之後（PR #2 的按鈕）：跳過的位置會記住，回來接著吹', async c => {
+  await test('跳過音之後：位置和跳過幾個都會記住，回來接著吹', async c => {
     const p = await open(c, OLD);
-    if (!await p.$('#skipBtn')) return 'skip';
     await p.click('#startBtn'); await play(p, '1'); await p.click('#skipBtn'); await p.click('#skipBtn');
     await p.reload(); eq(await pos(p), at(3), '位置'); eq(await btn(p), '繼續練習', '按鈕');
     await p.click('#skipBtn'); eq(await pos(p), at(4), '還沒按繼續就跳過'); await p.reload();
     await p.click('#startBtn'); await play(p, '5', 4); eq(await pos(p), at(5), '接著吹');
+    await play(p, '675', 5); eq(await msg(p), '跳過 3 個音，按「從頭」再來', '結尾訊息');
+    await p.click('#restartBtn'); await p.reload(); eq(await pos(p), at(0), '從頭後');
   });
 
   await browser.close(); server.close();
-  console.log(`\n${passed} 項通過，${failed} 項失敗` + (skipped ? `，${skipped} 項沒測（這個版本沒有「跳過」按鈕）` : ''));
+  console.log(`\n${passed} 項通過，${failed} 項失敗`);
   process.exit(failed ? 1 : 0);
 })();

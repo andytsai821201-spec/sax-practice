@@ -412,7 +412,7 @@ window.MusicXMLToJianpu = (() => {
   let sens = store.get('sens', 5);
 
   // ---------- 每首歌的進度 ----------
-  // sax.progress = { 歌曲 id: { pos: 吹到第幾個音, played: 已吹過的音 } }；沒有進度的歌不留紀錄
+  // sax.progress = { 歌曲 id: { pos: 吹到第幾個音, played: 已過的音, skipped: 其中跳過的 } }；沒有進度的歌不留紀錄
   // played 用來核對：前面的譜改過就對不上，舊進度作廢，不會指到錯的位置
   const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
   let progress = store.get('progress', null);
@@ -427,15 +427,17 @@ window.MusicXMLToJianpu = (() => {
   const midSong = n => Number.isInteger(n) && n > 0 && n < noteIdx.length;
   const startLabel = () => midSong(pos) ? '繼續練習' : '開始練習';
 
-  function savedPos(id) {
-    const e = progress[id];
-    return isObj(e) && midSong(e.pos) && e.played === playedNotes(e.pos) ? e.pos : 0;
+  function restoreProgress() {
+    const e = progress[loadedId];
+    if (!isObj(e) || !midSong(e.pos) || e.played !== playedNotes(e.pos)) return;
+    pos = e.pos;
+    if (Array.isArray(e.skipped)) for (const n of e.skipped) if (Number.isInteger(n) && n >= 0 && n < pos) skipped.add(n);
   }
 
   function saveProgress() {
     if ($('practice').hidden) return;              // 在設定頁試靈敏度時吹到的音不算
     const before = JSON.stringify(progress);
-    if (midSong(pos)) progress[loadedId] = { pos, played: playedNotes(pos) };
+    if (midSong(pos)) progress[loadedId] = { pos, played: playedNotes(pos), skipped: [...skipped] };
     else delete progress[loadedId];                // 還沒開始或整首吹完，下次都從頭
     for (const id of Object.keys(progress)) if (!songs.some(x => x.id === id)) delete progress[id];
     if (JSON.stringify(progress) === before) return;
@@ -482,7 +484,7 @@ window.MusicXMLToJianpu = (() => {
     skipped.clear();
     $('songTitle').textContent = s.title;
     loadedId = s.id;
-    pos = savedPos(loadedId);
+    restoreProgress();
     const sc = $('score');
     sc.innerHTML = '';
     tokenEls = tokens.map(t => {
