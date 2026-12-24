@@ -59,7 +59,7 @@ function check(ok, msg) { if (!ok) throw new Error(msg); }
 function equal(got, want, msg) { check(got === want, msg + '：預期 ' + JSON.stringify(want) + '，實際 ' + JSON.stringify(got)); }
 
 const SAVED = {
-  'sax.songs': JSON.stringify([{ id: 'mine', title: '阿公的歌', text: TUNE }, { id: 'other', title: '第二首', text: '3 2 1' }]),
+  'sax.songs': JSON.stringify([{ id: 'other', title: '第二首', text: '3 2 1' }, { id: 'mine', title: '阿公的歌', text: TUNE }]),
   'sax.songId': '"mine"', 'sax.doMidi': String(DO), 'sax.sens': '6',
 };
 const seed = page => page.evaluate(s => { for (const k in s) localStorage.setItem(k, s[k]); }, SAVED);
@@ -88,6 +88,29 @@ async function goOffline(t) { await t.site.stop(); await t.ctx.setOffline(true);
 const NEW_TITLE = '<title>新版</title>';
 const publish = t => { t.site.files['index.html'] = t.site.read('index.html').replace(/<title>.*?<\/title>/, NEW_TITLE).replace('(() => {\n  // ---------- 資料', '(() => { // 新版\n  // ---------- 資料'); };
 const comeBack = page => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+
+// 吹兩個音以上，暫停，再跳過一個音
+async function halfway(t) {
+  const page = await reopen(t, await firstVisit(t));
+  await page.click('#startBtn');
+  await page.waitForFunction(() => document.querySelectorAll('.tk.done').length >= 2, null, { timeout: 10000 });
+  await page.click('#startBtn');
+  await page.click('#skipBtn');
+  return page;
+}
+// 假裝又過了一分鐘沒按畫面
+const later = page => page.evaluate(() => { const before = Date.now; Date.now = () => before() + 60000; });
+// 畫面上看到的，加上手機裡存的每一項
+const state = page => page.evaluate(() => {
+  const text = id => document.getElementById(id).textContent;
+  return { 歌名: text('songTitle'), 吹到第幾個音: document.querySelectorAll('.tk.done').length, 下一個音: text('tNum'), 定調: text('keyChip'),
+    靈敏度: document.getElementById('sens').value, ...localStorage };
+});
+async function staysOld(page, why) {
+  await comeBack(page);
+  await page.waitForTimeout(1500);
+  check(await page.title() !== '新版', why + '，卻重新載入了');
+}
 
 // ---------- 測試項目 ----------
 const TESTS = {
@@ -178,19 +201,45 @@ const TESTS = {
     await page.waitForFunction(() => document.title === '新版', null, { timeout: 5000 }).catch(() => { throw new Error('切回來還是舊版'); });
     await checkSaved(page);
   },
-  '吹到一半切回來，不會重新載入': async t => {
-    let page = await firstVisit(t);
-    page = await reopen(t, page);
-    await page.click('#startBtn');
-    await page.waitForFunction(() => document.querySelectorAll('.tk.done').length >= 2, null, { timeout: 10000 });
-    await page.click('#startBtn');
-    const done = await page.locator('.tk.done').count();
-    await page.evaluate(() => { const real = Date.now; Date.now = () => real() + 60000; });   // 已經一分鐘沒按畫面
+  '吹到一半切回來會換新版，歌、位置、跳過的音、定調和靈敏度都不變': async t => {
+    const page = await halfway(t);
+    const before = await state(page);
     publish(t);
+    await later(page);
     await comeBack(page);
-    await page.waitForTimeout(1500);
-    equal(await page.locator('.tk.done').count(), done, '吹到的位置');
-    check(await page.title() !== '新版', '吹到一半被重新載入');
+    await page.waitForFunction(() => document.title === '新版', null, { timeout: 5000 }).catch(() => { throw new Error('切回來還是舊版'); });
+    const after = await state(page);
+    for (const k of new Set([...Object.keys(before), ...Object.keys(after)])) equal(after[k], before[k], '換新版後的' + k);
+    equal(await page.textContent('#startBtn'), '繼續練習', '按鈕');
+    // 跳到最後，結尾報的個數要包含換版前跳過的
+    const played = await page.locator('.tk.done').count() - 1;
+    while (await page.isEnabled('#skipBtn')) await page.click('#skipBtn');
+    equal(await page.textContent('#message'), '跳過 ' + (NOTES.length - played) + ' 個音，按「從頭」再來', '結尾訊息');
+  },
+  '進度存不下來時，吹到一半不換新版': async t => {
+    const page = await halfway(t);                       // 到這裡都存得進去，手機裡留著比較舊的進度
+    await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('滿了', 'QuotaExceededError'); }; });
+    await page.click('#skipBtn');
+    publish(t);
+    await later(page);
+    await staysOld(page, '進度存不下來');
+  },
+  '吹到一半時，剛按過畫面、開著設定、正在練習都不換新版': async t => {
+    const page = await halfway(t);
+    publish(t);
+    await staysOld(page, '剛按過畫面');
+    await page.click('#openSettings');
+    await later(page);
+    await staysOld(page, '開著設定');
+    await page.click('#closeSettings');
+    await page.click('#startBtn');
+    await page.waitForFunction(() => document.querySelector('#startBtn').textContent === '暫停');
+    await later(page);
+    await staysOld(page, '正在練習');
+    await page.click('#startBtn');
+    await later(page);
+    await comeBack(page);                                // 對照：三個原因都沒有了就會換
+    await page.waitForFunction(() => document.title === '新版', null, { timeout: 5000 }).catch(() => { throw new Error('都停下來了還是舊版'); });
   },
   '不會清掉同網域其他專案的快取': async t => {
     const page = await t.ctx.newPage();
@@ -219,8 +268,18 @@ const BREAKS = [
   ['把伺服器的錯誤頁當成 app', T[5], /歌名|Timeout/, ['sw.js', 'if (!res.ok || res.redirected)', 'if (false)']],
   ['檔案沒存齊就換新版', T[6], /缺檔案的新版/, ['sw.js', 'const file = await fetchOk(url);', 'const file = await fetch(url);']],
   ['切回來不檢查新版', T[7], /還是舊版/, ['index.html', "document.addEventListener('visibilitychange', updateIfNew);", '']],
-  ['吹到一半也重新載入', T[8], /吹到的位置|重新載入/, ['index.html', "return mode === 'idle' && !midSong", 'return true || !midSong']],
-  ['清掉整個網域的快取', T[9], /快取/, ['sw.js', "name.startsWith('sax-practice-') && ", '']],
+  ['吹到一半就不換新版（改動前的規則）', T[8], /還是舊版/, ['index.html', '(!midSong(pos) || allSaved())', '!midSong(pos)']],
+  ['換新版後沒接回進度', T[8], /換新版後的吹到第幾個音/, ['index.html', '    restoreProgress();\n', '']],
+  ['換新版後忘了跳過的音', T[8], /換新版後的sax.progress|結尾訊息/, ['index.html', 'if (Array.isArray(e.skipped))', 'if (false)']],
+  ['換新版後忘了選哪首歌', T[8], /換新版後的歌名/, ['index.html', "let songId = store.get('songId', songs[0].id);", 'let songId = document.title === "新版" ? songs[0].id : store.get("songId", songs[0].id);']],
+  ['換新版後忘了定調', T[8], /換新版後的定調/, ['index.html', "let doMidi = store.get('doMidi', null);", 'let doMidi = document.title === "新版" ? null : store.get("doMidi", null);']],
+  ['換新版後忘了靈敏度', T[8], /換新版後的靈敏度/, ['index.html', "$('sens').value = sens;", "$('sens').value = document.title === '新版' ? 5 : sens;"]],
+  ['進度存不下來也換', T[9], /進度存不下來/, ['index.html', '(!midSong(pos) || allSaved())', 'true']],
+  ['只看有沒有存過進度，不看是不是最新的', T[9], /進度存不下來/, ['index.html', "same('progress', progress, {})", "store.get('progress', null) !== null"]],
+  ['剛按過畫面也換', T[10], /剛按過畫面/, ['index.html', ' && Date.now() - lastTap > 30000', '']],
+  ['開著設定也換', T[10], /開著設定/, ['index.html', "mode === 'idle' && $('settings').hidden", "mode === 'idle'"]],
+  ['正在練習也換', T[10], /正在練習/, ['index.html', "return mode === 'idle' && $('settings').hidden", "return $('settings').hidden"]],
+  ['清掉整個網域的快取', T[11], /快取/, ['sw.js', "name.startsWith('sax-practice-') && ", '']],
 ];
 
 (async () => {
