@@ -367,6 +367,38 @@ window.MusicXMLToJianpu = (() => {
   let doMidi = store.get('doMidi', null);          // null = 還沒定調
   let sens = store.get('sens', 5);
 
+  // ---------- 每首歌的進度 ----------
+  // sax.progress = { 歌曲 id: { pos: 吹到第幾個音, played: 已吹過的音 } }；沒有進度的歌不留紀錄
+  // played 用來核對：前面的譜改過就對不上，舊進度作廢，不會指到錯的位置
+  const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+  let progress = store.get('progress', null);
+  if (!isObj(progress)) progress = {};
+  let loadedId = null;                             // 畫面上這首；設定頁選了別首但還沒換過去時，和 songId 不同
+
+  const playedNotes = n => noteIdx.slice(0, n).map(i => {
+    const t = tokens[i];
+    return (t.acc > 0 ? '#' : t.acc < 0 ? 'b' : '') + t.deg + (t.oct ? 'o' + t.oct : '') + (t.shift ? 's' + t.shift : '');
+  }).join(' ');
+
+  const midSong = n => Number.isInteger(n) && n > 0 && n < noteIdx.length;
+  const startLabel = () => midSong(pos) ? '繼續練習' : '開始練習';
+
+  function savedPos(id) {
+    const e = progress[id];
+    return isObj(e) && midSong(e.pos) && e.played === playedNotes(e.pos) ? e.pos : 0;
+  }
+
+  function saveProgress() {
+    if ($('practice').hidden) return;              // 在設定頁試靈敏度時吹到的音不算
+    const before = JSON.stringify(progress);
+    if (midSong(pos)) progress[loadedId] = { pos, played: playedNotes(pos) };
+    else delete progress[loadedId];                // 還沒開始或整首吹完，下次都從頭
+    for (const id of Object.keys(progress)) if (!songs.some(x => x.id === id)) delete progress[id];
+    if (JSON.stringify(progress) === before) return;
+    if (Object.keys(progress).length) store.set('progress', progress);
+    else try { localStorage.removeItem('sax.progress'); } catch {}
+  }
+
   // ---------- 解析簡譜 ----------
   function parse(text) {
     const out = [];
@@ -403,6 +435,8 @@ window.MusicXMLToJianpu = (() => {
     noteIdx = tokens.map((t, i) => t.type === 'note' ? i : -1).filter(i => i >= 0);
     pos = 0;
     $('songTitle').textContent = s.title;
+    loadedId = s.id;
+    pos = savedPos(loadedId);
     const sc = $('score');
     sc.innerHTML = '';
     tokenEls = tokens.map(t => {
@@ -424,9 +458,13 @@ window.MusicXMLToJianpu = (() => {
       return el;
     });
     render();
+    if (mode === 'idle') say(midSong(pos) ? '按「繼續練習」接著吹' : '');
+    else if (mode === 'listen') say('');
   }
 
   function render() {
+    saveProgress();
+    if (mode === 'idle') $('startBtn').textContent = startLabel();
     tokenEls.forEach((el, i) => {
       if (tokens[i].type !== 'note') return;
       const k = noteIdx.indexOf(i);
@@ -551,7 +589,7 @@ window.MusicXMLToJianpu = (() => {
 
   async function ensureAudio() {
     if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
-    if (ctx.state === 'suspended') await ctx.resume();
+    if (ctx.state !== 'running') await ctx.resume();
     return ctx;
   }
 
@@ -585,8 +623,9 @@ window.MusicXMLToJianpu = (() => {
     cancelAnimationFrame(raf);
     if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
     if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
-    $('startBtn').textContent = '開始練習';
+    $('startBtn').textContent = startLabel();
     $('startBtn').classList.remove('stop');
+    if (pos < noteIdx.length) say('暫停了，按「' + startLabel() + '」' + (midSong(pos) ? '接著吹' : ''));
     showHeard(null);
   }
 
