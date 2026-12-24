@@ -509,7 +509,8 @@ window.MusicXMLToJianpu = (() => {
   // ---------- 音高偵測（YIN） ----------
   let ctx = null, analyser = null, stream = null, buf = null, raf = 0;
   let mode = 'idle';                 // idle | listen | calib
-  let lastR = null, stableCount = 0, armed = true, stableRms = 0, muteUntil = 0;
+  let lastR = null, stableCount = 0, armed = true, muteUntil = 0;
+  let held = null;                   // 剛算過、可能還在響的音，見 hold()
 
   function rmsThreshold() { return 0.05 * Math.pow(0.6, sens - 1); } // sens 1→0.05, 10→約0.0005
 
@@ -540,6 +541,58 @@ window.MusicXMLToJianpu = (() => {
     return { f: sr / (best + shift), rms };
   }
 
+  // ---------- 同一個音只算一次 ----------
+  // 算過一格後先「鎖住」。解鎖靠重新起音（音量先掉下去、再很快衝上來）、停一下沒聲音，或換成別的音。
+  // 尾音和回音只會慢慢變小，不會衝上來，所以不會多算。
+  // at 鎖住的時間、last 上次檢查；peak 最大音量、low 最近的低谷；quiet、away 沒聲音和換到別的音多久了（毫秒）
+  function hold(midi) {
+    const t = performance.now();
+    armed = false;
+    held = { midi, at: t, last: t, peak: 0, low: 0, quiet: 0, away: 0 };
+  }
+
+  // 和鎖住的音差幾個半音（不管八度），-6～6
+  const fromHeld = midi => ((midi - held.midi + 6) % 12 + 12) % 12 - 6;
+
+  // 最新的音量，和這段聲音裡最小的音量。每次量整數個週期，低音才不會忽大忽小
+  function levels(x, sr) {
+    const period = sr / (440 * Math.pow(2, (held.midi - 69) / 12));
+    const w = Math.min(x.length, Math.round(period * Math.ceil(sr * 0.01 / period)));
+    const hop = Math.max(1, w >> 2);
+    let now = 0, min = Infinity;
+    for (let end = x.length; end >= w; end -= hop) {
+      let s = 0;
+      for (let i = end - w; i < end; i++) s += x[i] * x[i];
+      const v = Math.sqrt(s / w);
+      if (end === x.length) now = v;
+      if (v < min) min = v;
+    }
+    return { now, min };
+  }
+
+  // 鎖住時每次都要呼叫。回傳 'attack'（重新起音）、'quiet'（停過了）、'moved'（換過別的音）或 null
+  function released(x, sr, midi) {
+    const h = held, t = performance.now(), dt = Math.min(200, t - h.last);
+    h.last = t;
+    const v = levels(x, sr);
+    if (t - h.at < 60) v.min = v.now;              // 剛鎖住時，這段聲音裡還留著這個音自己的起音
+    h.peak *= Math.pow(0.5, dt / 1000);            // 越吹越小聲時，跟著降低標準
+    h.low = Math.min(v.min, h.low * Math.pow(2, dt / 150));   // 只看最近的低谷：慢慢變大聲不是重新起音
+    if (h.low < h.peak * 0.5 && v.now > h.low * 2 && v.now > h.peak * 0.3) return 'attack';
+    if (v.now >= h.peak) h.peak = h.low = v.now;
+
+    h.quiet = midi === null && v.now < h.peak * 0.5 ? h.quiet + dt : 0;
+    if (h.quiet >= 100) return 'quiet';
+
+    if (midi === null) { h.away = 0; return null; }
+    // 剛起音時常會讀錯八度，之後才穩下來：還是同一個音
+    if (t - h.at < 150 && Math.abs(fromHeld(midi)) < 0.7) h.midi = midi - fromHeld(midi);
+    const d = midi - h.midi;
+    if (Math.abs(d) < 0.7) { h.midi += d * dt / 500; h.away = 0; return null; }   // 跟著慢慢飄的音準走
+    h.away = v.now > h.peak * 0.4 ? h.away + dt : 0;                               // 尾音讀錯不算換音
+    return h.away >= 80 ? 'moved' : null;
+  }
+
   function tick() {
     analyser.getFloatTimeDomainData(buf);
     let { f, rms } = detect(buf, ctx.sampleRate);
@@ -548,27 +601,28 @@ window.MusicXMLToJianpu = (() => {
     const midi = f > 0 ? 69 + 12 * Math.log2(f / 440) : null;
     const r = midi == null ? null : Math.round(midi);
 
+    if (!armed) {
+      const why = performance.now() < muteUntil ? 'quiet' : released(buf, ctx.sampleRate, midi);
+      if (why) armed = true;
+      if (why === 'attack') { stableCount = 0; lastR = null; }  // 重新聽音高，不要用上一個音留下的讀數
+    }
+
     if (r !== null && r === lastR) stableCount++;
     else { stableCount = r === null ? 0 : 1; lastR = r; }
     const stable = stableCount >= 3 ? r : null;
-
-    // 重新「上膛」：斷音（沒聲音或音量明顯掉下來）後才能再算下一個同音
-    if (r === null || (stableRms && rms < stableRms * 0.35)) armed = true;
-    if (stable !== null) stableRms = stableRms ? stableRms * 0.8 + rms * 0.2 : rms;
-    else if (r === null) stableRms = 0;
 
     showHeard(stable);
 
     if (mode === 'calib' && stable !== null && stableCount >= 20) {
       doMidi = stable; store.set('doMidi', doMidi);
-      mode = 'listen'; armed = false;
+      mode = 'listen'; hold(stable);
       say('好，這個音就是 Do。開始吹譜吧！');
       render();
     } else if (mode === 'listen' && stable !== null && pos < noteIdx.length) {
       const want = pcOf(tokens[noteIdx[pos]]);
       const got = (((stable - doMidi) % 12) + 12) % 12;
-      if (got === want && armed) {
-        armed = false;
+      if (got === want && (armed || Math.abs(fromHeld(midi)) > 0.7)) {
+        hold(stable);
         pos++;
         render();
         if (pos >= noteIdx.length) sayFinished();
@@ -681,6 +735,7 @@ window.MusicXMLToJianpu = (() => {
     // 按下時還在吹的音如果剛好是下一個音，要斷開重吹才算，免得一次跳兩個
     const next = tokens[noteIdx[pos]];
     armed = !(next && lastR !== null && doMidi != null && (((lastR - doMidi) % 12) + 12) % 12 === pcOf(next));
+    if (!armed) hold(lastR);
     render();
     if (pos >= noteIdx.length) sayFinished();
     else say('跳過了 ' + solName(from) + '，吹下一個');

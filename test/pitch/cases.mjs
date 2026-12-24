@@ -1,5 +1,5 @@
 // 所有測試情況。每一個都有「懂音樂的人會怎麼判」的答案 expected。
-import { phrase, room, addNoise, noise, tone, LEVEL, TIMBRES } from './synth.mjs';
+import { phrase, ringing, room, addNoise, noise, tone, LEVEL, TIMBRES } from './synth.mjs';
 
 // 四種薩克斯風的實際音高（MIDI 編號，69 = A4 = 440 Hz）
 export const SAXES = { 上低音: [36, 69], 次中音: [44, 76], 中音: [49, 81], 高音: [56, 88] };
@@ -89,11 +89,66 @@ function build() {
         return place === '房間回音' ? room(x) : x;
       } });
 
+  // 譜上的下一個音不同：一個長音的尾音不能被讀成別的音。12 個可能的下一個音都試
+  for (const m of [43, 50, 57, 64, 71, 78]) for (const timbre of Object.keys(TIMBRES)) for (let k = 1; k < 12; k++)
+    add('repeat', '一個長音，下一個音不同', `${name(m)} ${timbre} 下一個 ${DEG[k]}`, {
+      song: `1 ${DEG[k]}`, doMidi: m, expected: 1,
+      audio: () => room(phrase([{ m, dur: 0.8 }], { timbre, release: 0.2, tail: 0.6 })) });
+  // 大房間，殘響 1.2 秒
+  for (const m of [48, 60, 72, 83]) for (const rel of [0.05, 0.2, 0.4]) for (const fps of [60, 30])
+    add('repeat', '吹一個長音，大房間回音', `${name(m)} 收音 ${rel * 1000} 毫秒 每秒${fps}次`, {
+      song: '1 1 1 1', doMidi: m, expected: 1, fps, audio: () => room(phrase([{ m, dur: 1.2 }], { release: rel, tail: 1.5 }), 48000, 1.2) });
+  // 尾音照指數衰減
+  for (const m of [48, 60, 72]) for (const timbre of Object.keys(TIMBRES)) {
+    for (const tau of [0.02, 0.05, 0.1, 0.2]) add('repeat', '吹一個長音，尾音指數衰減', `${name(m)} ${timbre} ${tau * 1000} 毫秒`, {
+      song: '1 1 1 1', doMidi: m, expected: 1, audio: () => ringing([{ m, dur: 1.2 }], { tau, timbre }) });
+    for (const tau of [0.02, 0.05, 0.1]) add('repeat', '停 200 毫秒，尾音指數衰減', `${name(m)} ${timbre} ${tau * 1000} 毫秒`, {
+      song: '1 1 1 1 1 1 1 1', doMidi: m, expected: 4, timed: true, audio: () => ringing(Array(4).fill({ m, dur: 0.5, gap: 0.2 }), { tau, timbre }) });
+  }
+  // 一口氣吹，但音量慢慢起伏（每秒 1 次，最小聲剩 3 成）
+  for (const m of [48, 60, 72]) for (const fps of [60, 30])
+    add('repeat', '一個長音，音量慢慢起伏', `${name(m)} 每秒${fps}次`, {
+      song: '1 1 1 1', doMidi: m, expected: 1, fps,
+      audio: () => phrase([{ m, dur: 3 }]).map((v, i) => v * (0.65 + 0.35 * Math.cos(2 * Math.PI * (i / 48000 - 0.1)))) });
+
   // ---- 滑音與圓滑換音：兩個音之間不斷氣 ----
   for (const glide of [0, 0.03, 0.06, 0.12, 0.2]) for (const iv of [1, 2, -2, 4, 7, -5, 12]) for (const m of [50, 60, 72]) for (const fps of [60, 30])
     add('slide', glide ? `換音，滑 ${glide * 1000} 毫秒` : '換音，直接接上', `${name(m)}→${name(m + iv)} 每秒${fps}次`, {
       song: `1 ${deg(iv)}${iv === 12 ? "'" : ''}`, doMidi: m, expected: 2, fps, timed: true,
       audio: () => phrase([{ m, dur: 0.4, glide }, { m: m + iv, dur: 0.4 }]) });
+  // 一口氣吹一串音，每換一個音都要在那個音的時間內前進
+  for (const song of ['1 2 3', '1 2 1 2 1', "5 6 7 1' 7 6 5", '3 4 3 #4 5']) for (const m of [50, 60, 72]) for (const place of ['無回音', '房間回音']) for (const fps of [60, 30])
+    add('slide', '一口氣連吹一串音', `${song} Do=${name(m)} ${place} 每秒${fps}次`, {
+      song, doMidi: m, expected: song.split(' ').length, fps, place, timed: true,
+      audio: () => {
+        const x = phrase(song.split(' ').map(s => ({ m: m + DEG.indexOf(s.replace("'", '')) + (s.endsWith("'") ? 12 : 0), dur: 0.35 })));
+        return place === '房間回音' ? room(x) : x;
+      } });
+  for (const m of [50, 60, 72]) for (const timbre of Object.keys(TIMBRES)) for (const tau of [0.01, 0.05, 0.1])
+    add('slide', 'Do Re Mi 連吹，前一個音的尾音疊上來', `Do=${name(m)} ${timbre} ${tau * 1000} 毫秒`, {
+      song: '1 2 3', doMidi: m, expected: 3, timed: true, audio: () => ringing([0, 2, 4].map(s => ({ m: m + s, dur: 0.5 })), { tau, timbre }) });
+  // 吹得快：每個音只有 0.13 秒
+  for (const m of [50, 60, 72])
+    add('slide', '一口氣連吹，每音 0.13 秒', `Do=${name(m)}`, {
+      song: '1 2 3 4 5', doMidi: m, expected: 5, timed: true, audio: () => phrase([0, 2, 4, 5, 7].map(s => ({ m: m + s, dur: 0.13 }))) });
+  // 譜上要重複同一個音，卻直接吹了後面的音：不能拿上一個音的讀數來充數
+  for (const m of [50, 60, 72]) for (const timbre of Object.keys(TIMBRES)) for (const fps of [60, 30])
+    add('repeat', '漏吹重複的音，不能前進', `${name(m)} ${timbre} 每秒${fps}次`, {
+      song: '1 1 5', doMidi: m, expected: 1, fps, audio: () => ringing([{ m, dur: 0.4, gap: 0.12 }, { m: m + 7, dur: 0.4 }], { timbre }) });
+  // 換音的同時突然吹得很小聲（2 成）
+  for (const m of [50, 60, 72]) for (const fps of [60, 30])
+    add('slide', '不斷氣換到很小聲的音', `${name(m)} 每秒${fps}次`, {
+      song: '1 2', doMidi: m, expected: 2, fps, timed: true,
+      audio: () => {
+        const x = phrase([{ m, dur: 0.4 }, { m: m + 2, dur: 0.5 }]), from = x.onsets[1] * 48000;
+        const y = x.map((v, i) => v * (i < from ? 1 : Math.max(0.2, 1 - (i - from) / 2400)));
+        y.onsets = x.onsets;
+        return y;
+      } });
+  // 起音先冒出高八度再穩下來，還是同一個音
+  for (const m of [50, 60, 72]) for (const fps of [60, 30])
+    add('slide', '起音先冒高八度，仍是一個音', `${name(m)} 每秒${fps}次`, {
+      song: '1 1', doMidi: m, expected: 1, fps, audio: () => phrase([{ m: m + 12, dur: 0.1 }, { m, dur: 0.8 }]) });
   for (const m of [50, 60, 72]) {
     for (const from of [1, 2]) for (const g of [0.08, 0.15])
       add('slide', '從下方滑進目標音', `${name(m)} 低 ${from} 半音 ${g * 1000} 毫秒`, {

@@ -20,9 +20,15 @@ const BREAKS = [
   ['音量門檻太高', '0.05 * Math.pow', '2 * Math.pow'],
   ['音量門檻太低，沒吹也有反應', 'if (rms < rmsThreshold())', 'if (rms < 0)'],
   ['不必等音穩定', 'stableCount >= 3', 'stableCount >= 1'],
-  ['同音不必斷開', 'if (got === want && armed)', 'if (got === want)'],
-  ['斷音後不重新計算', 'armed = true;\n    if (stable', 'armed = armed;\n    if (stable'],
-  ['差半音也算對', 'if (got === want && armed)', 'if (Math.abs(got - want) <= 1 && armed)'],
+  ['同音不必斷開', 'if (got === want && (armed ||', 'if (got === want && (true ||'],
+  ['斷音後不重新計算', 'if (why) armed = true;', ''],
+  ['差半音也算對', 'if (got === want && (', 'if (Math.abs(got - want) <= 1 && ('],
+  ['換音也要先斷開（原本的卡住）', '(armed || Math.abs(fromHeld(midi)) > 0.7)', 'armed'],
+  ['音量掉下去就算斷開，不等重新起音（原本的多算）', ' && v.now > h.low * 2 && v.now > h.peak * 0.3', ''],
+  ['慢慢變大聲也當成重新起音', 'h.low * Math.pow(2, dt / 150)', 'h.low || Infinity'],
+  ['圓滑換到高八度不算換音', "h.away >= 80 ? 'moved' : null", 'null'],
+  ['起音冒高八度就多算', 't - h.at < 150', 'false'],
+  ['重新起音後沿用上一個音的讀數', "if (why === 'attack') { stableCount = 0; lastR = null; }", ''],
 ];
 
 // 由編號算出固定的 0～1：每題的畫面更新時間點都不同，但每次執行都一樣
