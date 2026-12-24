@@ -11,10 +11,10 @@
 <meta name="theme-color" content="#F4F6F9">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.json">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap">
 <style>
+  @font-face { font-family: "Noto Sans TC"; font-weight: 500; font-display: swap; src: url(vendor/noto-sans-tc-v40-500.woff2) format("woff2"); }
+  @font-face { font-family: "Noto Sans TC"; font-weight: 700; font-display: swap; src: url(vendor/noto-sans-tc-v40-700.woff2) format("woff2"); }
+  @font-face { font-family: "Noto Sans TC"; font-weight: 900; font-display: swap; src: url(vendor/noto-sans-tc-v40-900.woff2) format("woff2"); }
   :root {
     --bg: #F4F6F9;
     --card: #FFFFFF;
@@ -267,11 +267,12 @@
     <div class="panel">
       <h2>放到主畫面</h2>
       <p>在 Safari 按下方的「分享」按鈕，選「加入主畫面」。之後點圖示就能直接練習。</p>
+      <p>沒有網路時：<strong id="offlineState">還沒準備好，請連著網路等一下</strong></p>
     </div>
   </section>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="vendor/jszip-3.10.1.min.js"></script>
 <script>
 // ---------- MusicXML → 簡譜 ----------
 window.MusicXMLToJianpu = (() => {
@@ -286,7 +287,7 @@ window.MusicXMLToJianpu = (() => {
     const buf = await file.arrayBuffer();
     const head = new Uint8Array(buf.slice(0, 2));
     if (head[0] === 0x50 && head[1] === 0x4b) {           // "PK" = 壓縮的 .mxl
-      if (!window.JSZip) throw new Error('需要網路才能讀 .mxl 檔，請連上網路再試。');
+      if (!window.JSZip) throw new Error('讀 .mxl 的工具沒有載入。請連上網路，重新打開再試。');
       const zip = await JSZip.loadAsync(buf);
       let path = null;
       const container = zip.file('META-INF/container.xml');
@@ -821,6 +822,34 @@ window.MusicXMLToJianpu = (() => {
   $('sens').oninput = e => { sens = +e.target.value; store.set('sens', sens); };
 
   document.addEventListener('visibilitychange', () => { if (document.hidden && mode !== 'idle') stop(); });
+
+  // ---------- 離線開啟與更新 ----------
+  let lastTap = 0;
+  document.addEventListener('pointerdown', () => { lastTap = Date.now(); }, true);
+
+  // 重新載入會不會打斷使用者：正在吹、吹到一半、開著設定、剛按過畫面，都不行
+  function canReload() {
+    const midSong = pos > 0 && pos < noteIdx.length;
+    return mode === 'idle' && !midSong && $('settings').hidden && Date.now() - lastTap > 30000;
+  }
+
+  // 從主畫面回來時頁面不一定會重新載入，所以自己看有沒有新版
+  async function updateIfNew() {
+    if (document.hidden || !canReload()) return;
+    try {
+      const res = await fetch('./', { cache: 'no-cache' });
+      if (!res.ok) return;
+      const html = await res.text();
+      const same = [...document.querySelectorAll('style, script:not([src])')].every(el => html.includes(el.textContent));
+      if (!same && !document.hidden && canReload()) location.reload();
+    } catch {}                                       // 沒網路就繼續用現在的版本
+  }
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+    navigator.serviceWorker.ready.then(() => { $('offlineState').textContent = '可以使用，已準備好'; });
+    document.addEventListener('visibilitychange', updateIfNew);
+  }
 
   loadSong();
 })();
