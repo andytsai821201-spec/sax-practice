@@ -107,6 +107,11 @@
   }
   button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-visible { outline: 3px solid var(--brass); outline-offset: 2px; }
   button:active { transform: scale(0.98); }
+  button { touch-action: manipulation; }
+  .secondary:disabled { opacity: 0.45; }
+  .actions { display: flex; flex-direction: column; gap: 10px; }
+  .actions .row { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .actions .secondary { padding: 0; white-space: nowrap; }
 
   /* 設定 */
   .panel { background: var(--card); border-radius: 16px; border: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
@@ -124,6 +129,42 @@
   .fmt code { font-family: ui-monospace, Menlo, monospace; color: var(--ink); }
   .level { height: 14px; background: var(--bg); border-radius: 7px; overflow: hidden; border: 1px solid var(--line); }
   .level > div { height: 100%; width: 0; background: var(--ok); }
+
+  /* 直式：整個練習畫面放進一個螢幕，按鈕固定看得到，簡譜用剩下的高度自己捲 */
+  @media (orientation: portrait) {
+    .app { padding-block: 12px; }
+    #settings { margin-bottom: 20px; }
+    #practice .actions { position: sticky; bottom: 0; background: var(--bg); }   /* 不支援 svh 的舊 iOS 靠這行 */
+    @supports (height: 100svh) {
+      #practice { height: calc(100svh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
+      #practice > * { flex-shrink: 0; }
+      #practice .score { flex: 0 1 auto; min-height: 0; max-height: none; }
+    }
+  }
+  /* 矮螢幕（Safari 的網址列和工具列都在時）：數字和唱名並排，省下高度給簡譜 */
+  @media (orientation: portrait) and (max-height: 700px) {
+    .app { padding-block: 8px; }
+    #practice { gap: 8px; }
+    @supports (height: 100svh) {
+      #practice { height: calc(100svh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
+    }
+    #practice header h1 { font-size: 22px; line-height: 1.3; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+    #practice .key-chip { line-height: 1.3; }
+    #practice .score { padding-block: 6px; row-gap: 4px; }
+    #practice .target { padding: 10px; }
+    .big-note { display: grid; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 10px; }
+    .big-note .label { grid-column: 1 / -1; text-align: center; }
+    .big-note .dots { grid-column: 1; }
+    .big-note .num { grid-column: 1; grid-row: 3; text-align: center; }
+    .big-note .sol { grid-column: 2; grid-row: 3; white-space: nowrap; }
+    /* 有升降記號時：記號排在數字左邊，唱名折成「升／Sol」兩行，才不會超出卡片 */
+    .big-note:has(.num .acc) .num { display: flex; justify-content: center; gap: 2px; }
+    .big-note .num .acc { position: static; line-height: 1.4; }
+    .big-note:has(.num .acc) .dots { padding-left: 26px; }
+    .big-note:has(.num .acc) .sol { white-space: normal; width: min-content; line-height: 1.1; }
+    .heard { min-height: 0; align-self: stretch; padding: 4px 6px; gap: 0; }
+    .heard .val { line-height: 1; }               /* 「#5 升Sol」折成兩行時版面也不跳動 */
+  }
 </style>
 </head>
 <body>
@@ -158,11 +199,14 @@
 
     <div class="message" id="message" aria-live="polite"></div>
 
-    <button class="primary" id="startBtn" type="button">開始練習</button>
-    <div class="row">
-      <button class="secondary" id="listenBtn" type="button">聽一下</button>
-      <button class="secondary" id="backBtn" type="button">上一個</button>
-      <button class="secondary" id="restartBtn" type="button">從頭</button>
+    <div class="actions">
+      <button class="primary" id="startBtn" type="button">開始練習</button>
+      <div class="row">
+        <button class="secondary" id="listenBtn" type="button">聽一下</button>
+        <button class="secondary" id="skipBtn" type="button" aria-label="跳過這個音">跳過</button>
+        <button class="secondary" id="backBtn" type="button">上一個</button>
+        <button class="secondary" id="restartBtn" type="button">從頭</button>
+      </div>
     </div>
   </section>
 
@@ -392,6 +436,7 @@ window.MusicXMLToJianpu = (() => {
   // ---------- 畫面 ----------
   const $ = id => document.getElementById(id);
   let tokens = [], noteIdx = [], pos = 0, tokenEls = [];
+  const skipped = new Set();                       // 這一輪按「跳過」的音（noteIdx 的位置）
 
   function dots(n) { return '<i></i>'.repeat(Math.max(0, n)); }
 
@@ -402,6 +447,7 @@ window.MusicXMLToJianpu = (() => {
     tokens = p.tokens || parse(DEMO[0].text).tokens;
     noteIdx = tokens.map((t, i) => t.type === 'note' ? i : -1).filter(i => i >= 0);
     pos = 0;
+    skipped.clear();
     $('songTitle').textContent = s.title;
     const sc = $('score');
     sc.innerHTML = '';
@@ -426,6 +472,8 @@ window.MusicXMLToJianpu = (() => {
     render();
   }
 
+  const solName = t => (t.acc ? (t.acc > 0 ? '升' : '降') : '') + SOL[t.deg - 1];
+
   function render() {
     tokenEls.forEach((el, i) => {
       if (tokens[i].type !== 'note') return;
@@ -438,15 +486,25 @@ window.MusicXMLToJianpu = (() => {
     $('tNum').innerHTML = t ? (t.acc ? '<span class="acc">' + (t.acc > 0 ? '#' : 'b') + '</span>' : '') + t.deg : '✓';
     $('tDotsUp').innerHTML = t ? dots(t.oct) : '';
     $('tDotsDown').innerHTML = t ? dots(-t.oct) : '';
-    $('tSol').textContent = t ? (t.acc ? (t.acc > 0 ? '升' : '降') : '') + SOL[t.deg - 1] : '完成';
+    $('tSol').textContent = t ? solName(t) : '完成';
+    $('skipBtn').disabled = done;
     const key = doMidi == null ? '還沒定調' : '1 = ' + KEY_NAME[((doMidi % 12) + 12) % 12];
     $('keyChip').textContent = key;
     $('keyNow').textContent = key;
+    showCurrent();
+  }
+
+  function showCurrent() {
     const cur = tokenEls[noteIdx[Math.min(pos, noteIdx.length - 1)]];
     if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 
-  function say(msg) { $('message').textContent = msg; }
+  // 訊息變成兩行時簡譜會變矮，要把目前的音捲回看得到的地方
+  function say(msg) { $('message').textContent = msg; showCurrent(); }
+
+  function sayFinished() {
+    say(skipped.size ? '跳過 ' + skipped.size + ' 個音，按「從頭」再來' : '吹完了！按「從頭」再來一次');
+  }
 
   // ---------- 音高偵測（YIN） ----------
   let ctx = null, analyser = null, stream = null, buf = null, raf = 0;
@@ -513,7 +571,7 @@ window.MusicXMLToJianpu = (() => {
         armed = false;
         pos++;
         render();
-        if (pos >= noteIdx.length) say('整首吹完了！按「從頭」再來一次。');
+        if (pos >= noteIdx.length) sayFinished();
         else say('');
       }
     }
@@ -540,7 +598,7 @@ window.MusicXMLToJianpu = (() => {
     $('hVal').textContent = PC_JIANPU[rel] + ' ' + PC_SOL[rel];
     const ok = got === want;
     h.className = 'heard ' + (ok ? 'good' : 'off');
-    $('hHint').textContent = ok ? '對了' : '再找找看';
+    $('hHint').textContent = !cur ? '吹完了' : ok ? '對了' : '再找找看';
   }
 
   // ---------- 開始／停止 ----------
@@ -614,8 +672,21 @@ window.MusicXMLToJianpu = (() => {
   // ---------- 事件 ----------
   $('startBtn').onclick = () => mode === 'idle' ? start(false) : stop();
   $('listenBtn').onclick = playRef;
-  $('backBtn').onclick = () => { if (pos > 0) { pos--; armed = true; render(); say(''); } };
-  $('restartBtn').onclick = () => { pos = 0; armed = true; render(); say(''); };
+  $('skipBtn').onclick = () => {
+    if (pos >= noteIdx.length) return;
+    if (mode === 'calib') { say('先吹一個長音 Do，再開始'); return; }
+    const from = tokens[noteIdx[pos]];
+    skipped.add(pos);
+    pos++;
+    // 按下時還在吹的音如果剛好是下一個音，要斷開重吹才算，免得一次跳兩個
+    const next = tokens[noteIdx[pos]];
+    armed = !(next && lastR !== null && doMidi != null && (((lastR - doMidi) % 12) + 12) % 12 === pcOf(next));
+    render();
+    if (pos >= noteIdx.length) sayFinished();
+    else say('跳過了 ' + solName(from) + '，吹下一個');
+  };
+  $('backBtn').onclick = () => { if (pos > 0) { pos--; skipped.delete(pos); armed = true; render(); say(''); } };
+  $('restartBtn').onclick = () => { pos = 0; skipped.clear(); armed = true; render(); say(''); };
 
   function showSettings(on) {
     $('practice').hidden = on; $('settings').hidden = !on;
