@@ -868,10 +868,16 @@ window.MusicXMLToJianpu = (() => {
   let lastTap = 0;
   document.addEventListener('pointerdown', () => { lastTap = Date.now(); }, true);
 
-  // 重新載入會不會打斷使用者：正在吹、吹到一半、開著設定、剛按過畫面，都不行
+  // 手機裡存的和畫面上的完全一樣，重新載入才會回到同一首歌的同一個音
+  function allSaved() {
+    const same = (k, now, d) => JSON.stringify(store.get(k, d)) === JSON.stringify(now);
+    return same('songs', songs, DEMO) && same('songId', loadedId, songs[0].id) && same('progress', progress, {}) &&
+      same('doMidi', doMidi, null) && same('sens', sens, 5);
+  }
+
+  // 重新載入會不會打斷使用者：正在吹、開著設定、剛按過畫面，或吹到一半但進度存不下來，都不行
   function canReload() {
-    const midSong = pos > 0 && pos < noteIdx.length;
-    return mode === 'idle' && !midSong && $('settings').hidden && Date.now() - lastTap > 30000;
+    return mode === 'idle' && $('settings').hidden && Date.now() - lastTap > 30000 && (!midSong(pos) || allSaved());
   }
 
   // 從主畫面回來時頁面不一定會重新載入，所以自己看有沒有新版
